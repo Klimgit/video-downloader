@@ -32,11 +32,25 @@ func New() *App {
 
 func Start(app *App, ctx context.Context) {
 	app.ctx = ctx
-	if runtime.GOOS == "darwin" {
-		home, _ := os.UserHomeDir()
-		// Finder does not inherit the shell's Homebrew paths.
-		os.Setenv("PATH", strings.Join([]string{"/opt/homebrew/bin", "/usr/local/bin", filepath.Join(home, ".local/bin"), os.Getenv("PATH")}, ":"))
+	executable, err := os.Executable()
+	if err == nil {
+		configurePath(executable)
 	}
+}
+
+func configurePath(executable string) {
+	dir := filepath.Dir(executable)
+	paths := []string{filepath.Join(dir, "tools")}
+	if runtime.GOOS == "darwin" {
+		paths[0] = filepath.Join(dir, "..", "Helpers")
+		// Finder does not inherit the shell's Homebrew paths.
+		paths = append(paths, "/opt/homebrew/bin", "/usr/local/bin")
+		if home, err := os.UserHomeDir(); err == nil {
+			paths = append(paths, filepath.Join(home, ".local/bin"))
+		}
+	}
+	paths = append(paths, filepath.SplitList(os.Getenv("PATH"))...)
+	os.Setenv("PATH", strings.Join(paths, string(os.PathListSeparator)))
 }
 
 type Defaults struct {

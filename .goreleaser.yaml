@@ -10,6 +10,19 @@ builds:
       - -s -w -X video-downloader/internal/cli.Version={{.Version}}
 archives:
   - formats: [tar.gz]
+    name_template: "vdl-cli_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     format_overrides:
       - goos: windows
         formats: [zip]
+release:
+  prerelease: auto
+  extra_files: &desktop
+    - glob: build/bin/release/VDL-*
+  header: |
+    **Приложение** - скачайте файл `VDL-Desktop` для своей системы. В комплекте yt-dlp, FFmpeg, FFprobe и Deno.
+    **CLI** - архивы `vdl-cli` для терминала. Зависимости устанавливаются отдельно.
+
+    [Как выбрать сборку и запустить её](https://github.com/Klimgit/video-downloader/blob/{{ .Tag }}/README.md)
+checksum:
+  name_template: checksums.txt
+  extra_files: *desktop

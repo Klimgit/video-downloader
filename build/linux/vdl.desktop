@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=VDL
+Comment=Download video and audio
+Comment[ru]=Загрузка видео и аудио
+Exec=/opt/vdl/VDL
+Icon=/opt/vdl/appicon.png
+Terminal=false
+Categories=AudioVideo;Network;

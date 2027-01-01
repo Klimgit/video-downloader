@@ -2,7 +2,11 @@
 
 Загрузчик видео и аудио на Go с графическим интерфейсом на Wails, React и TypeScript и отдельной CLI. Использует установленные в системе yt-dlp и FFmpeg. Работает со ссылками YouTube, VK Видео, Instagram и TikTok, которые умеет обрабатывать ваша версия yt-dlp.
 
-### Сборка приложения
+## Скачать
+
+[GitHub Releases](https://github.com/Klimgit/video-downloader/releases) и выберите файл в разделе **Assets**.
+
+## Сборка приложения
 
 ```sh
 brew install go just node yt-dlp ffmpeg deno
