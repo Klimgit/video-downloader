@@ -33,6 +33,59 @@ jobs:
       - run: just check
       - run: just build
 
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Test and build Android
+        working-directory: mobile
+        run: |
+          version=0.0.0-dev
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]
+          fi
+          ./gradlew --no-daemon testDebugUnitTest assembleRelease \
+            -PvdlVersion="$version" -PvdlVersionCode="$GITHUB_RUN_NUMBER"
+      - name: Sign and verify release APKs
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -eu
+          : "${ANDROID_KEYSTORE_BASE64:?Run just android-signing before tagging}"
+          : "${ANDROID_KEYSTORE_PASSWORD:?Missing Android signing password}"
+          key=$(mktemp)
+          trap 'rm "$key"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$key"
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          mkdir -p build/bin/release
+          for abi in arm64-v8a x86_64; do
+            apk="build/bin/release/VDL-Android-$abi.apk"
+            "$signer" sign --ks "$key" --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+              --out "$apk" "mobile/build/outputs/apk/release/VDL-$abi-release-unsigned.apk"
+            "$signer" verify --verbose "$apk"
+          done
+      - uses: actions/upload-artifact@v6
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        with:
+          name: android
+          path: build/bin/release/VDL-Android-*.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
   desktop:
     needs: check
     runs-on: ${{ matrix.runner }}
@@ -105,7 +158,7 @@ jobs:
 
   release:
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: desktop
+    needs: [desktop, android]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -120,15 +173,16 @@ jobs:
           go-version-file: go.mod
       - uses: actions/download-artifact@v7
         with:
-          pattern: desktop-*
           merge-multiple: true
           path: build/bin/release
-      - name: Verify desktop artifacts
+      - name: Verify release artifacts
         working-directory: build/bin/release
         run: |
           test -s VDL-Desktop-macOS-universal.zip
           test -s VDL-Desktop-Windows-x64.zip
           test -s VDL-Desktop-Linux-x64.deb
+          test -s VDL-Android-arm64-v8a.apk
+          test -s VDL-Android-x86_64.apk
       - uses: goreleaser/goreleaser-action@v6
         with:
           version: v2.20.7

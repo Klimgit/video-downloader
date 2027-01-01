@@ -16,13 +16,14 @@ archives:
         formats: [zip]
 release:
   prerelease: auto
-  extra_files: &desktop
+  extra_files: &apps
     - glob: build/bin/release/VDL-*
   header: |
     **Приложение** - скачайте файл `VDL-Desktop` для своей системы. В комплекте yt-dlp, FFmpeg, FFprobe и Deno.
+    **Android 10+** — скачайте `VDL-Android-arm64-v8a.apk` для большинства телефонов или `VDL-Android-x86_64.apk` для устройств x86_64.
     **CLI** - архивы `vdl-cli` для терминала. Зависимости устанавливаются отдельно.
 
     [Как выбрать сборку и запустить её](https://github.com/Klimgit/video-downloader/blob/{{ .Tag }}/README.md)
 checksum:
   name_template: checksums.txt
-  extra_files: *desktop
+  extra_files: *apps

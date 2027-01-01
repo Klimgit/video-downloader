@@ -5,7 +5,7 @@ plugins {
     kotlin("multiplatform") version "2.2.21"
     kotlin("plugin.compose") version "2.2.21"
     id("org.jetbrains.compose") version "1.8.2"
-    id("com.android.application") version "8.7.3"
+    id("com.android.application") version "8.10.1"
 }
 
 kotlin {
@@ -36,8 +36,8 @@ android {
     defaultConfig {
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = providers.gradleProperty("vdlVersionCode").orNull?.toInt() ?: 1
+        versionName = providers.gradleProperty("vdlVersion").getOrElse("0.0.0-dev")
     }
     splits.abi {
         isEnable = true
