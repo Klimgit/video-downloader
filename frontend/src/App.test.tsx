@@ -35,7 +35,7 @@ const defaults = {
 const settings = readSettings(defaults, null)
 const first = 'https://example.org/first'
 const second = 'https://example.org/second'
-const complete = { Folder: defaults.Folder, Count: 1 }
+const complete = { Folder: defaults.Folder, Count: 1, Bytes: 1250000000 }
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
@@ -127,7 +127,15 @@ test('limits parallel work, resumes a paused playlist and keeps its original tit
   act(() => result.current.add([job, createJob(second, settings, false)]))
   expect(states()).toEqual(['running', 'waiting'])
   const progress = vi.mocked(EventsOn).mock.calls[0][1]
-  act(() => progress({ title: 'Episode', playlist_index: 1 }))
+  act(() =>
+    progress({ title: 'Episode', playlist_index: 1, format_id: '137+140', filesize_approx: 1500000000 }),
+  )
+  act(() => progress({ _percent_str: '10%', total_bytes: 8000000 }))
+  expect(result.current.jobs[0].size).toBe('≈ 1,5 ГБ')
+  act(() => progress({ title: 'Episode', playlist_index: 2 }))
+  expect(result.current.jobs[0].size).toBeUndefined()
+  act(() => progress({ _percent_str: '12%', total_bytes: 8000000 }))
+  expect(result.current.jobs[0].size).toBe('8 МБ')
   expect(result.current.jobs[0].currentTitle).toBe('Episode')
   await act(async () => result.current.stop(id, 'paused'))
   expect(states()).toEqual(['paused', 'running'])
@@ -137,6 +145,8 @@ test('limits parallel work, resumes a paused playlist and keeps its original tit
   expect(states()).toEqual(['running', 'done'])
   await act(async () => finish(complete))
   expect(states()).toEqual(['done', 'done'])
+  expect(result.current.jobs[0].size).toBe('1,25 ГБ')
+  expect(result.current.history[0].bytes).toBe(complete.Bytes)
   expect(result.current.history[0].title).toBe('Playlist')
   expect(Download).toHaveBeenCalledTimes(3)
 })
@@ -165,4 +175,52 @@ test('keeps settings usable when storage is full', () => {
   fireEvent.click(screen.getByText('Аудио'))
   expect(screen.queryByLabelText('Битрейт')).toBeNull()
   expect((screen.getByLabelText('Формат') as HTMLSelectElement).value).toBe('flac')
+})
+
+test('preview size follows quality and audio bitrate for every link', async () => {
+  vi.useFakeTimers()
+  vi.mocked(Inspect).mockImplementation(async (_, url, _browser, _playlist, _format, quality) =>
+    new desktop.Preview({
+      title: url,
+      duration: 100,
+      qualities: ['720p', '480p'],
+      bytes: quality === '720p' ? 1500000000 : 500000000,
+      estimated: quality === '480p',
+    }),
+  )
+  render(<App defaults={{ ...defaults, AudioFormats: ['mp3'], AudioFormat: 'mp3', BitrateFormats: ['mp3'] }} />)
+  fireEvent.change(screen.getByLabelText('Ссылки на видео или плейлист'), {
+    target: { value: first + '\n' + second },
+  })
+  const refresh = () => act(() => vi.advanceTimersByTimeAsync(550))
+  await refresh()
+  expect(screen.getAllByText('1,5 ГБ')).toHaveLength(2)
+  fireEvent.change(screen.getByLabelText('Качество'), { target: { value: '480p' } })
+  await refresh()
+  expect(screen.getAllByText('≈ 500 МБ')).toHaveLength(2)
+  fireEvent.click(screen.getByText('Аудио'))
+  await refresh()
+  expect(screen.getAllByText('≈ 2 МБ')).toHaveLength(2)
+  fireEvent.change(screen.getByLabelText('Битрейт'), { target: { value: '320k' } })
+  expect(screen.getAllByText('≈ 4 МБ')).toHaveLength(2)
+})
+
+test('enables metadata and cover by default and migrates the old defaults only once', () => {
+  const disabled = { metadata: false, thumbnail: false }
+  const migrated = readSettings(defaults, { ...disabled, quality: '480p' })
+  expect(migrated).toMatchObject({ metadata: true, thumbnail: true, quality: '480p' })
+  expect(createJob(first, settings, false).request).toMatchObject({ Metadata: true, Thumbnail: true })
+  expect(readSettings(defaults, { ...migrated, ...disabled })).toMatchObject(disabled)
+  expect(readSettings(defaults, { metadata: true, thumbnail: false }).thumbnail).toBe(false)
+})
+
+test('shows an explicit fallback when a video has no known size', async () => {
+  vi.useFakeTimers()
+  vi.mocked(Inspect).mockResolvedValue(new desktop.Preview({ title: 'Video', bytes: 0 }))
+  render(<App defaults={defaults} />)
+  fireEvent.change(screen.getByLabelText('Ссылки на видео или плейлист'), {
+    target: { value: first },
+  })
+  await act(() => vi.advanceTimersByTimeAsync(550))
+  expect(screen.getByText('Размер неизвестен')).toBeTruthy()
 })

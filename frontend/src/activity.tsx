@@ -11,7 +11,7 @@ import {
   Search,
   Trash2,
 } from 'lucide-react'
-import type { Job, useQueue } from './queue'
+import { fileSize, type Job, type useQueue } from './queue'
 
 type OpenFolder = { open: (folder: string) => void }
 type QueueState = ReturnType<typeof useQueue>
@@ -39,6 +39,7 @@ function Transfer({ job, open, stop, retry: restart, remove }: Actions & { job: 
         <strong title={title}>{title}</strong>
         <small className="facts">
           <span>{r.Format.toUpperCase()}</span>
+          {job.size && <span>{job.size}</span>}
           {state !== 'paused' && state !== 'done' && <span className="state">{states[state]}</span>}
           {detail && state !== 'failed' && <span>{detail}</span>}
           {running && metrics?.map((part, i) => <span key={i}>{part}</span>)}
@@ -158,6 +159,7 @@ export function HistoryPage({ history, clearHistory, open }: HistoryProps) {
             <strong title={x.title}>{x.title}</strong>
             <small className="facts">
               <span>{x.format.toUpperCase()}</span>
+              {!!x.bytes && <span>{fileSize(x.bytes)}</span>}
               <time dateTime={new Date(x.date).toISOString()}>
                 {new Date(x.date).toLocaleString('ru')}
               </time>

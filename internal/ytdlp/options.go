@@ -118,7 +118,7 @@ func (o Options) audioArgs() ([]string, error) {
 	return append(args, "--audio-quality", o.Audio.Bitrate), nil
 }
 
-func (o Options) mediaArgs() ([]string, error) {
+func (o Options) MediaArgs() ([]string, error) {
 	switch o.Mode {
 	case Audio:
 		if o.Video != (VideoOptions{}) {

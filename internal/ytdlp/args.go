@@ -49,7 +49,7 @@ func (o Options) Args(output Output) ([]string, error) {
 	if err := o.validateOutput(); err != nil {
 		return nil, err
 	}
-	args, err := o.mediaArgs()
+	args, err := o.MediaArgs()
 	if err != nil {
 		return nil, err
 	}
@@ -86,8 +86,8 @@ func (o Options) Args(output Output) ([]string, error) {
 	}
 	if output.ProgressJSON {
 		args = append(args, "--progress", "--newline", "--no-colors",
-			"--print", "before_dl:%(.{title,playlist_index,playlist_count})j",
-			"--progress-template", "download:%(progress.{_percent_str,_speed_str,_eta_str})j")
+			"--print", "before_dl:%(.{title,playlist_index,playlist_count,filesize,filesize_approx,format_id})j",
+			"--progress-template", "download:%(progress.{_percent_str,_speed_str,_eta_str,total_bytes,total_bytes_estimate})j")
 	}
 	return args, nil
 }

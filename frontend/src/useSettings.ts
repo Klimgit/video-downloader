@@ -13,7 +13,10 @@ export function readSettings(defaults: desktop.Defaults, value: unknown) {
   const text = (key: string) => (typeof saved[key] === 'string' ? saved[key] : '')
   const option = (key: string, options: string[], fallback: string) =>
     options.includes(text(key)) ? text(key) : fallback
+  // Earlier versions persisted both defaults even if the user never touched them.
+  const oldDefaults = !saved.version && saved.metadata === false && saved.thumbnail === false
   return {
+    version: 2,
     audio: saved.audio === true,
     videoFormat: option('videoFormat', defaults.VideoFormats, defaults.VideoFormat),
     audioFormat: option('audioFormat', defaults.AudioFormats, defaults.AudioFormat),
@@ -21,8 +24,8 @@ export function readSettings(defaults: desktop.Defaults, value: unknown) {
     bitrate: option('bitrate', bitrates, defaults.Bitrate),
     folder: text('folder') || defaults.Folder,
     browser: option('browser', browsers, ''),
-    metadata: saved.metadata === true,
-    thumbnail: saved.thumbnail === true,
+    metadata: oldDefaults || saved.metadata !== false,
+    thumbnail: oldDefaults || saved.thumbnail !== false,
     subtitles: text('subtitles'),
     recode: saved.recode === true,
     theme: option('theme', themes, 'system'),

@@ -61,7 +61,7 @@ export function useDownloadForm(settings: Settings, enqueue: (jobs: Job[]) => vo
     [links],
   )
   const valid = urls.length > 0 && urls.length === links.length
-  const { results, select } = usePreviews(urls, settings.browser, playlist)
+  const { results, select } = usePreviews(urls, settings, playlist)
   const preview = urls.length === 1 ? results.get(urls[0])?.preview : undefined
   const qualities = qualityOptions(settings.quality, preview?.qualities)
   function disabledReason() {
@@ -81,7 +81,7 @@ export function useDownloadForm(settings: Settings, enqueue: (jobs: Job[]) => vo
     setPlaylist(false)
   }
   return {
-    sourceProps: { source, setSource, valid, urls, results, playlist, setPlaylist },
+    sourceProps: { settings, source, setSource, valid, urls, results, playlist, setPlaylist },
     select,
     qualities,
     reason,

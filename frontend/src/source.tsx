@@ -5,7 +5,9 @@ import { ClipboardGetText } from '../wailsjs/runtime/runtime'
 import { Cancel, Inspect } from '../wailsjs/go/desktop/App'
 import type { desktop } from '../wailsjs/go/models'
 import { Toggle } from './controls'
-import { newID } from './queue'
+import { fileSize, newID } from './queue'
+import type { Settings } from './useSettings'
+
 function duration(seconds: number) {
   const parts = [
     Math.floor(seconds / 3600),
@@ -20,20 +22,32 @@ function duration(seconds: number) {
 
 const previewLimit = 3
 
-export type PreviewResult = { selected?: number[]; preview?: desktop.Preview; warning?: string }
+export type PreviewResult = {
+  selected?: number[]
+  preview?: desktop.Preview
+  warning?: string
+  refreshing?: boolean
+}
 
-export function usePreviews(urls: string[], browser: string, playlist: boolean) {
+export function usePreviews(urls: string[], settings: Settings, playlist: boolean) {
+  const { browser, audio } = settings
+  const format = playlist ? '' : audio ? 'audio' : settings.videoFormat
+  const quality = playlist || audio ? '' : settings.quality
   const [results, setResults] = useState(new Map<string, PreviewResult>())
   const active = useRef(new Map<string, string>())
 
   useEffect(() => {
-    const requests = active.current
     setResults(new Map())
+  }, [browser, playlist])
+
+  useEffect(() => {
+    const requests = active.current
+    setResults((prev) => new Map([...prev].map(([url, item]) => [url, { ...item, refreshing: true }])))
     return () => {
       for (const id of requests.values()) void Cancel(id)
       requests.clear()
     }
-  }, [browser, playlist])
+  }, [browser, playlist, format, quality])
 
   useEffect(() => {
     const requests = active.current
@@ -52,7 +66,9 @@ export function usePreviews(urls: string[], browser: string, playlist: boolean) 
 
   useEffect(() => {
     const requests = active.current
-    const pending = urls.filter((url) => !results.has(url) && !requests.has(url))
+    const pending = urls.filter(
+      (url) => (!results.has(url) || results.get(url)?.refreshing) && !requests.has(url),
+    )
     if (!pending.length || requests.size >= previewLimit) return
     const timer = setTimeout(() => {
       for (const url of pending.slice(0, previewLimit - requests.size)) {
@@ -63,14 +79,14 @@ export function usePreviews(urls: string[], browser: string, playlist: boolean) 
           requests.delete(url)
           setResults((prev) => new Map(prev).set(url, result))
         }
-        Inspect(id, url, browser, playlist).then(
+        Inspect(id, url, browser, playlist, format, quality).then(
           (preview) => finish({ preview }),
           (error) => finish({ warning: String(error) }),
         )
       }
     }, 500)
     return () => clearTimeout(timer)
-  }, [urls, results, browser, playlist])
+  }, [urls, results, browser, playlist, format, quality])
 
   function select(url: string, selected?: number[]) {
     setResults((prev) => new Map(prev).set(url, { ...prev.get(url), selected }))
@@ -79,6 +95,7 @@ export function usePreviews(urls: string[], browser: string, playlist: boolean) 
 }
 
 type Props = {
+  settings: Settings
   source: string
   setSource: (source: string) => void
   valid: boolean
@@ -90,6 +107,7 @@ type Props = {
 }
 
 export function Source({
+  settings,
   source,
   setSource,
   valid,
@@ -185,6 +203,7 @@ export function Source({
             key={url}
             url={url}
             result={results.get(url)}
+            settings={settings}
             multiple={!valid || urls.length > 1}
             playlist={playlist}
           />
@@ -194,12 +213,22 @@ export function Source({
   )
 }
 
+function previewSize(preview: desktop.Preview, settings: Settings) {
+  if (settings.audio && settings.audioFormat !== 'original') {
+    if (['flac', 'wav'].includes(settings.audioFormat)) return
+    return fileSize(preview.duration * parseInt(settings.bitrate) * 1000 / 8, true)
+  }
+  return fileSize(preview.bytes, preview.estimated || (!settings.audio && settings.recode))
+}
+
 function Preview({
+  settings,
   url,
   result,
   multiple,
   playlist,
 }: {
+  settings: Settings
   url: string
   result?: PreviewResult
   multiple: boolean
@@ -231,6 +260,7 @@ function Preview({
         </div>
       </div>
     )
+  const size = result.refreshing ? 'Уточняем размер…' : previewSize(preview, settings)
   return (
     <article className="preview">
       {/^https?:/.test(preview.thumbnail) && (
@@ -241,6 +271,7 @@ function Preview({
         <small className="facts">
           {preview.uploader && <span>{preview.uploader}</span>}
           {preview.duration > 0 && <span>{duration(preview.duration)}</span>}
+          {!preview.entries?.length && <span>{size ?? 'Размер неизвестен'}</span>}
         </small>
       </div>
     </article>

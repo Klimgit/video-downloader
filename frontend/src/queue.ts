@@ -12,6 +12,7 @@ export type Job = {
   currentTitle?: string
   state: Status
   percent?: number
+  size?: string
   detail?: string
   metrics?: string[]
   folder?: string
@@ -21,11 +22,16 @@ type Progress = {
   filepath?: string
   playlist_index?: number
   playlist_count?: number
+  filesize?: number
+  filesize_approx?: number
+  format_id?: string
+  total_bytes?: number
+  total_bytes_estimate?: number
   _percent_str?: string
   _speed_str?: string
   _eta_str?: string
 }
-type RecordItem = { title: string; folder: string; format: string; date: number }
+type RecordItem = { title: string; folder: string; format: string; date: number; bytes?: number }
 export const newID = () => crypto.getRandomValues(new Uint32Array(4)).join('-')
 function readHistory(value: unknown): RecordItem[] {
   if (!Array.isArray(value)) return []
@@ -39,6 +45,14 @@ function readHistory(value: unknown): RecordItem[] {
         Number.isFinite(new Date(x.date).getTime()),
     )
     .slice(0, 200)
+}
+
+export function fileSize(bytes?: number, estimate = false) {
+  if (!bytes || !Number.isFinite(bytes) || bytes < 1) return
+  const units = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ']
+  const index = Math.min(Math.floor(Math.log10(bytes) / 3), units.length - 1)
+  const value = (bytes / 1000 ** index).toLocaleString('ru', { maximumFractionDigits: 2 })
+  return (estimate ? '≈ ' : '') + value + ' ' + units[index]
 }
 
 function formatSpeed(speed?: string) {
@@ -66,7 +80,13 @@ function parseProgress(event: Progress): Partial<Job> | undefined {
 }
 
 function createHistoryEntry(job: Job, result: desktop.Result): RecordItem {
-  return { title: job.title, folder: result.Folder, format: job.request.Format, date: Date.now() }
+  return {
+    title: job.title,
+    folder: result.Folder,
+    format: job.request.Format,
+    date: Date.now(),
+    bytes: result.Bytes,
+  }
 }
 
 export function useQueue(limit: number) {
@@ -88,10 +108,18 @@ export function useQueue(limit: number) {
       detail: 'Подготовка…',
     })
     let title = job.title
+    let combined = false
     const off = EventsOn('progress:' + id, (event: Progress) => {
       const progress = parseProgress(event)
       if (!progress) return
-      if (!request.Playlist && progress.currentTitle) title = progress.currentTitle
+      if (progress.currentTitle) {
+        if (!request.Playlist) title = progress.currentTitle
+        combined = !!event.format_id?.includes('+')
+        progress.size = fileSize(event.filesize) ?? fileSize(event.filesize_approx, true)
+      } else if (!combined) {
+        const size = fileSize(event.total_bytes) ?? fileSize(event.total_bytes_estimate, true)
+        if (size) progress.size = size
+      }
       update(id, progress)
     })
     try {
@@ -100,6 +128,7 @@ export function useQueue(limit: number) {
         title,
         state: 'done',
         folder: result.Folder,
+        size: fileSize(result.Bytes),
         detail: 'Сохранено файлов: ' + result.Count,
       })
       const entry = createHistoryEntry({ ...job, title }, result)
