@@ -213,7 +213,7 @@ export function Source({
   )
 }
 
-function previewSize(preview: desktop.Preview, settings: Settings) {
+export function previewSize(preview: desktop.Preview, settings: Settings) {
   if (settings.audio && settings.audioFormat !== 'original') {
     if (['flac', 'wav'].includes(settings.audioFormat)) return
     return fileSize(preview.duration * parseInt(settings.bitrate) * 1000 / 8, true)

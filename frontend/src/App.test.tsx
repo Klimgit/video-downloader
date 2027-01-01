@@ -224,3 +224,27 @@ test('shows an explicit fallback when a video has no known size', async () => {
   await act(() => vi.advanceTimersByTimeAsync(550))
   expect(screen.getByText('Размер неизвестен')).toBeTruthy()
 })
+
+test('keeps full preview size in the queue while video and audio download separately', () => {
+  vi.mocked(Download).mockImplementation(() => new Promise(() => {}))
+  const { result } = renderHook(() => useQueue(1))
+  const preview = new desktop.Preview({ title: 'Video', bytes: 1699531340, estimated: true })
+  const job = createJob(first, settings, false, { preview })
+  act(() => result.current.add([job, createJob(second, settings, false, { preview })]))
+  const progress = vi.mocked(EventsOn).mock.calls[0][1]
+  act(() => progress({ title: 'Video', format_id: 'dash-6+dash-11' }))
+  act(() => progress({ _percent_str: '7.1%', total_bytes: 1458381209 }))
+  act(() => progress({ _percent_str: '2%', total_bytes: 241150131 }))
+  expect(result.current.jobs.map((j) => j.size)).toEqual(['≈ 1,7 ГБ', '≈ 1,7 ГБ'])
+  expect(Inspect).not.toHaveBeenCalled()
+})
+
+test('looks up split size when download starts before the preview', async () => {
+  vi.mocked(Download).mockImplementation(() => new Promise(() => {}))
+  vi.mocked(Inspect).mockResolvedValue(new desktop.Preview({ bytes: 1053799064 }))
+  const { result } = renderHook(() => useQueue(1))
+  act(() => result.current.add([createJob(first, settings, false)]))
+  const progress = vi.mocked(EventsOn).mock.calls[0][1]
+  await act(async () => progress({ title: 'Video', format_id: 'dash-5+dash-11' }))
+  expect(result.current.jobs[0].size).toBe('≈ 1,05 ГБ')
+})

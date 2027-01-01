@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Cancel, Discard, Download } from '../wailsjs/go/desktop/App'
+import { Cancel, Discard, Download, Inspect } from '../wailsjs/go/desktop/App'
 import type { desktop } from '../wailsjs/go/models'
 import { EventsOn } from '../wailsjs/runtime/runtime'
 
@@ -109,14 +109,27 @@ export function useQueue(limit: number) {
     })
     let title = job.title
     let combined = false
+    let probe: string | undefined
     const off = EventsOn('progress:' + id, (event: Progress) => {
       const progress = parseProgress(event)
       if (!progress) return
       if (progress.currentTitle) {
         if (!request.Playlist) title = progress.currentTitle
         combined = !!event.format_id?.includes('+')
-        progress.size = fileSize(event.filesize) ?? fileSize(event.filesize_approx, true)
-      } else if (!combined) {
+        const preview = request.Playlist ? undefined : job.size
+        progress.size = preview ?? fileSize(event.filesize) ?? fileSize(event.filesize_approx, true)
+        // A split download reports the size of one track at a time.
+        if (combined && !progress.size && !request.Playlist && !probe) {
+          probe = newID()
+          Inspect(probe, request.URL, request.Browser, false, request.Format, request.Quality)
+            .catch(() => undefined)
+            .then((info) => {
+              const size = fileSize(info?.bytes, true)
+              if (probe && size) update(id, { size })
+              probe = undefined
+            })
+        }
+      } else if (!combined && !(request.Audio && job.size)) {
         const size = fileSize(event.total_bytes) ?? fileSize(event.total_bytes_estimate, true)
         if (size) progress.size = size
       }
@@ -140,6 +153,10 @@ export function useQueue(limit: number) {
       update(id, { state, detail: state === 'failed' ? String(error) : undefined })
     } finally {
       off()
+      if (probe) {
+        void Cancel(probe)
+        probe = undefined
+      }
       active.current.delete(id)
     }
   }

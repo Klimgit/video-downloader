@@ -39,7 +39,9 @@ function Transfer({ job, open, stop, retry: restart, remove }: Actions & { job: 
         <strong title={title}>{title}</strong>
         <small className="facts">
           <span>{r.Format.toUpperCase()}</span>
-          {job.size && <span>{job.size}</span>}
+          {(job.size || running || state === 'waiting') && (
+            <span>{job.size ?? 'Размер пока неизвестен'}</span>
+          )}
           {state !== 'paused' && state !== 'done' && <span className="state">{states[state]}</span>}
           {detail && state !== 'failed' && <span>{detail}</span>}
           {running && metrics?.map((part, i) => <span key={i}>{part}</span>)}

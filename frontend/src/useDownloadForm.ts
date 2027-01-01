@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { Settings } from './useSettings'
-import { usePreviews, type PreviewResult } from './source'
+import { previewSize, usePreviews, type PreviewResult } from './source'
 import { newID, type Job } from './queue'
 
 const resolutions = ['4320p', '2160p', '1440p', '1080p', '720p', '480p', '360p']
@@ -32,6 +32,9 @@ export function createJob(
   } = settings
   return {
     title: result?.preview?.title || new URL(url).hostname,
+    size: !playlist && result?.preview && !result.refreshing
+      ? previewSize(result.preview, settings)
+      : undefined,
     state: 'waiting',
     request: {
       ID: newID(),
