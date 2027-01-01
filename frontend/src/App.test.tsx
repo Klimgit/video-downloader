@@ -1,0 +1,168 @@
+/// <reference types="vitest/jsdom" />
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
+import { afterEach, expect, test, vi } from 'vitest'
+import { desktop } from '../wailsjs/go/models'
+import { App } from './App'
+import { useQueue } from './queue'
+import { createJob, qualityOptions } from './useDownloadForm'
+import { readSettings } from './useSettings'
+import { Cancel, Download, Inspect } from '../wailsjs/go/desktop/App'
+import { EventsOn } from '../wailsjs/runtime/runtime'
+
+vi.mock('../wailsjs/go/desktop/App', () => ({
+  Inspect: vi.fn(),
+  Download: vi.fn(),
+  Cancel: vi.fn(),
+  Discard: vi.fn(),
+}))
+vi.mock('../wailsjs/runtime/runtime', () => ({ EventsOn: vi.fn(() => () => {}) }))
+
+// Node 26 reserves global localStorage even when its storage file is disabled.
+vi.stubGlobal('localStorage', jsdom.window.localStorage)
+
+const defaults = {
+  VideoFormats: ['mp4', 'webm'],
+  AudioFormats: ['mp3', 'flac'],
+  BitrateFormats: ['mp3'],
+  Folder: '/downloads',
+  VideoFormat: 'webm',
+  AudioFormat: 'flac',
+  Quality: '720p',
+  Bitrate: '160k',
+  Missing: [],
+}
+const settings = readSettings(defaults, null)
+const first = 'https://example.org/first'
+const second = 'https://example.org/second'
+const complete = { Folder: defaults.Folder, Count: 1 }
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  vi.clearAllMocks()
+  window.localStorage.clear()
+})
+
+test('keeps separate playlist selections across edits and navigation', async () => {
+  vi.useFakeTimers()
+  vi.mocked(Inspect).mockImplementation(
+    async (_, url) =>
+      new desktop.Preview({
+        title: url,
+        uploader: '',
+        duration: 0,
+        thumbnail: '',
+        qualities: ['1080p', '480p'],
+        entries: [1, 2].map((i) => ({ playlist_index: i, title: url + ' #' + i, duration: 0 })),
+      }),
+  )
+  vi.mocked(Download).mockResolvedValue(complete)
+  render(<App defaults={defaults} />)
+  const input = () => screen.getByLabelText('Ссылки на видео или плейлист')
+  const change = async (value: string) => {
+    fireEvent.change(input(), { target: { value } })
+    await act(() => vi.advanceTimersByTimeAsync(550))
+  }
+  fireEvent.click(screen.getByLabelText('Плейлист'))
+  await change(first)
+  expect((screen.getByLabelText('Качество') as HTMLSelectElement).value).toBe('720p')
+  fireEvent.click(screen.getByLabelText('2. ' + first + ' #2'))
+  await change(second + '\n' + first)
+  fireEvent.click(screen.getByLabelText('1. ' + second + ' #1'))
+  fireEvent.click(screen.getByText('История'))
+  fireEvent.click(screen.getByText('Новая загрузка'))
+  expect(Inspect).toHaveBeenCalledTimes(2)
+  const last = screen.getByLabelText('1. ' + first + ' #1')
+  fireEvent.click(last)
+  expect((screen.getByText('Скачать все') as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.click(last)
+  await act(async () => {
+    fireEvent.click(screen.getByText('Скачать все'))
+  })
+  expect(vi.mocked(Download).mock.calls.map(([r]) => r)).toMatchObject([
+    { URL: second, Items: '2', Playlist: true, Quality: '720p', Format: 'webm' },
+    { URL: first, Items: '1', Playlist: true, Quality: '720p', Format: 'webm' },
+  ])
+})
+
+test('keeps requested resolution as a ceiling', () => {
+  expect(qualityOptions('720p', ['2160p', '1080p', '480p'])).toEqual([
+    'best',
+    '2160p',
+    '1080p',
+    '720p',
+    '480p',
+    'worst',
+  ])
+  expect(
+    createJob(first, { ...settings, audio: true, recode: true, subtitles: 'ru' }, false).request,
+  ).toMatchObject({
+    Audio: true,
+    Format: 'flac',
+    Folder: '/downloads',
+    Subtitles: '',
+    Recode: false,
+    Items: '',
+  })
+})
+
+test('limits parallel work, resumes a paused playlist and keeps its original title', async () => {
+  let finish!: (result: typeof complete) => void
+  let cancel!: (error: Error) => void
+  vi.mocked(Download).mockImplementation(
+    () =>
+      new Promise((resolve, reject) => {
+        finish = resolve
+        cancel = reject
+      }),
+  )
+  vi.mocked(Cancel).mockImplementation(async () => {
+    cancel(new Error('paused'))
+  })
+  const { result } = renderHook(() => useQueue(1))
+  const job = { ...createJob(first, settings, true), title: 'Playlist' }
+  const id = job.request.ID
+  const states = () => result.current.jobs.map((j) => j.state)
+  act(() => result.current.add([job, createJob(second, settings, false)]))
+  expect(states()).toEqual(['running', 'waiting'])
+  const progress = vi.mocked(EventsOn).mock.calls[0][1]
+  act(() => progress({ title: 'Episode', playlist_index: 1 }))
+  expect(result.current.jobs[0].currentTitle).toBe('Episode')
+  await act(async () => result.current.stop(id, 'paused'))
+  expect(states()).toEqual(['paused', 'running'])
+  act(() => result.current.retry(id))
+  expect(states()).toEqual(['waiting', 'running'])
+  await act(async () => finish(complete))
+  expect(states()).toEqual(['running', 'done'])
+  await act(async () => finish(complete))
+  expect(states()).toEqual(['done', 'done'])
+  expect(result.current.history[0].title).toBe('Playlist')
+  expect(Download).toHaveBeenCalledTimes(3)
+})
+
+test('recovers malformed storage and ignores invalid record fields', () => {
+  window.localStorage.setItem('settings', '{')
+  window.localStorage.setItem(
+    'history',
+    JSON.stringify([{ date: 1e30, title: 'bad', folder: '', format: '' }, null]),
+  )
+  render(<App defaults={defaults} />)
+  expect((screen.getByLabelText('Формат') as HTMLSelectElement).value).toBe('webm')
+  fireEvent.click(screen.getByText('История'))
+  expect(screen.getByText('Завершённые загрузки появятся здесь.')).toBeTruthy()
+  expect(
+    readSettings(defaults, { audio: 'true', limit: -1, folder: [], quality: 'bad', theme: 'dark' }),
+  ).toEqual({ ...settings, theme: 'dark' })
+})
+
+test('keeps settings usable when storage is full', () => {
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new Error('quota')
+  })
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  render(<App defaults={defaults} />)
+  fireEvent.click(screen.getByText('Аудио'))
+  expect(screen.queryByLabelText('Битрейт')).toBeNull()
+  expect((screen.getByLabelText('Формат') as HTMLSelectElement).value).toBe('flac')
+})
