@@ -1,8 +1,15 @@
 # vdl
 
-Консольный загрузчик видео и аудио на Go. Использует установленные в системе yt-dlp и FFmpeg. Работает со ссылками YouTube, VK Видео, Instagram и TikTok, которые умеет обрабатывать ваша версия yt-dlp.
+Загрузчик видео и аудио на Go с графическим интерфейсом на Wails, React и TypeScript и отдельной CLI. Использует установленные в системе yt-dlp и FFmpeg. Работает со ссылками YouTube, VK Видео, Instagram и TikTok, которые умеет обрабатывать ваша версия yt-dlp.
 
-## Быстрый старт
+### Сборка приложения
+
+```sh
+brew install go just node yt-dlp ffmpeg deno
+just desktop
+```
+
+## Консольная версия
 
 Для сборки нужен Go 1.25.1 или новее.
 
@@ -32,5 +39,6 @@ vdl d "URL" -p --items 1,3,5-10
 vdl a "URL" --playlist -f opus
 vdl d --batch urls.txt --concurrency 2 --archive video.txt
 vdl d "URL" --json
+vdl d "URL1" "URL2" --concurrency 2 --progress-json
 vdl d --help
 ```
