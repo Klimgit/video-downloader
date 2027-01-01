@@ -1,6 +1,5 @@
 import { useEffect, useState, useRef } from 'react'
 import { Link2, Clipboard, X, LoaderCircle, AlertCircle } from 'lucide-react'
-import { siYoutube, siVk, siInstagram, siTiktok } from 'simple-icons'
 import { ClipboardGetText } from '../wailsjs/runtime/runtime'
 import { Cancel, Inspect } from '../wailsjs/go/desktop/App'
 import type { desktop } from '../wailsjs/go/models'
@@ -158,24 +157,7 @@ export function Source({
           )}
         </div>
         <div className="source-tools">
-          {!source.trim() ? (
-            <div className="sites">
-              {[siYoutube, siVk, siInstagram, siTiktok].map((site) => (
-                <svg
-                  key={site.slug}
-                  role="img"
-                  aria-label={site.title}
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="currentColor"
-                >
-                  <title>{site.title}</title>
-                  <path d={site.path} />
-                </svg>
-              ))}
-            </div>
-          ) : (
+          {!!source.trim() && (
             <span className="hint" role="status">
               {!valid ? (
                 'Нужна полная ссылка с http:// или https://'

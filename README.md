@@ -1,6 +1,6 @@
 # vdl
 
-VDL скачивает видео и аудио с YouTube, VK Видео, Instagram и TikTok через yt-dlp. Для ПК доступны графическое приложение и CLI, для Android - приложение на Kotlin Multiplatform. В релизные сборки Desktop и Android уже входят yt-dlp и FFmpeg.
+VDL скачивает видео, аудио и плейлисты с [сайтов, которые поддерживает yt-dlp](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). Для ПК доступны графическое приложение и CLI, для Android — приложение на Kotlin Multiplatform. В релизные сборки Desktop и Android уже входят yt-dlp и FFmpeg.
 
 ## Скачать
 
