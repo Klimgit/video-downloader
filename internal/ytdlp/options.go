@@ -96,6 +96,10 @@ func Codecs() []string { return slices.Sorted(maps.Keys(codecPrefixes)) }
 
 var bitratePattern = regexp.MustCompile(`^[1-9][0-9]{0,3}k$`)
 
+func UsesBitrate(format string) bool {
+	return format != "original" && format != "wav" && format != "flac"
+}
+
 func (o Options) audioArgs() ([]string, error) {
 	if !slices.Contains(AudioFormats, o.Format) {
 		return nil, fmt.Errorf("unsupported audio format %q", o.Format)
@@ -105,7 +109,7 @@ func (o Options) audioArgs() ([]string, error) {
 		return args, nil
 	}
 	args = append(args, "--audio-format", o.Format)
-	if o.Format == "wav" || o.Format == "flac" {
+	if !UsesBitrate(o.Format) {
 		return args, nil
 	}
 	if !bitratePattern.MatchString(o.Audio.Bitrate) {

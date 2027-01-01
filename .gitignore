@@ -1,6 +1,13 @@
 /bin/
 /dist/
+/.idea/
 *.part
 *.ytdl
 .DS_Store
 cookies*.txt
+/build/bin/
+/frontend/node_modules/
+/frontend/dist/*
+!/frontend/dist/.keep
+/frontend/wailsjs/
+/frontend/package.json.md5

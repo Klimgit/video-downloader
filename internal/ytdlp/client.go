@@ -12,7 +12,7 @@ type Client struct {
 	Verbose bool
 }
 
-func (c Client) Run(ctx context.Context, url string, args ...string) error {
+func (c Client) Command(ctx context.Context, url string, args ...string) *exec.Cmd {
 	base := []string{"--ignore-config", "--no-update"}
 	for _, p := range [][2]string{{"--ffmpeg-location", c.FFmpeg}, {"--cookies-from-browser", c.Browser}, {"--cookies", c.Cookies}} {
 		if p[1] != "" {
@@ -25,7 +25,11 @@ func (c Client) Run(ctx context.Context, url string, args ...string) error {
 	if c.Quiet {
 		base = append(base, "--quiet")
 	}
-	cmd := exec.CommandContext(ctx, c.Binary, append(append(base, args...), "--", url)...)
+	return exec.CommandContext(ctx, c.Binary, append(append(base, args...), "--", url)...)
+}
+
+func (c Client) Run(ctx context.Context, url string, args ...string) error {
+	cmd := c.Command(ctx, url, args...)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	return cmd.Run()
 }

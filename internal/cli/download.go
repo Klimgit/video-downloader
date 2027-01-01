@@ -3,9 +3,13 @@ package cli
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 
@@ -39,6 +43,7 @@ func newDownloadCommand(client *ytdlp.Client, mode ytdlp.MediaType) *cobra.Comma
 		Short:   "Download media as " + strings.Join(formatsFor(mode), ", "),
 	}
 	req := bindDownloadFlags(cmd.Flags(), mode)
+	cmd.Flags().BoolVar(&client.ProgressJSON, "progress-json", false, "emit JSON lines for progress and results")
 	cmd.RunE = func(cmd *cobra.Command, urls []string) error {
 		req.URLs = urls
 		return runDownloads(cmd.Context(), client, *req)
@@ -116,6 +121,9 @@ func runDownloads(ctx context.Context, client *ytdlp.Client, req DownloadRequest
 		return err
 	}
 	var group errgroup.Group
+	if !filepath.IsLocal(req.Options.Name) || strings.HasPrefix(req.Options.Name, "~") {
+		req.Concurrency = 1
+	}
 	group.SetLimit(req.Concurrency)
 	var failedCount atomic.Int64
 	for i, url := range urls {
@@ -123,7 +131,7 @@ func runDownloads(ctx context.Context, client *ytdlp.Client, req DownloadRequest
 			break
 		}
 		group.Go(func() error {
-			err := client.Run(ctx, url, args...)
+			err := req.download(ctx, client, i+1, url, args)
 			if err != nil {
 				failedCount.Add(1)
 				return fmt.Errorf("input %d: %w", i+1, err)
@@ -139,4 +147,53 @@ func runDownloads(ctx context.Context, client *ytdlp.Client, req DownloadRequest
 		fmt.Fprintf(os.Stderr, "%d inputs, %d failed\n", len(urls), failedCount.Load())
 	}
 	return err
+}
+
+func (req DownloadRequest) download(ctx context.Context, client *ytdlp.Client, index int, url string, args []string) error {
+	if req.Concurrency > 1 {
+		dir, err := ytdlp.TempDir(req.Options.Directory)
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(dir)
+		args = append(slices.Clip(args), "-P", "temp:"+dir)
+	}
+	if !client.ProgressJSON {
+		return client.Run(ctx, url, args...)
+	}
+	cmd := client.Command(ctx, url, args...)
+	cmd.Stderr = os.Stderr
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	err = writeProgress(os.Stdout, stdout, index)
+	if err != nil {
+		stdout.Close()
+		cmd.Process.Kill()
+	}
+	return errors.Join(err, cmd.Wait())
+}
+
+func writeProgress(dst io.Writer, src io.Reader, index int) error {
+	decoder, encoder := json.NewDecoder(src), json.NewEncoder(dst)
+	for {
+		event := make(map[string]any)
+		if err := decoder.Decode(&event); err != nil {
+			if err == io.EOF {
+				return nil
+			}
+			return err
+		}
+		if event == nil {
+			return errors.New("expected a JSON progress object")
+		}
+		event["input_index"] = index
+		if err := encoder.Encode(event); err != nil {
+			return err
+		}
+	}
 }

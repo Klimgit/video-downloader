@@ -7,8 +7,9 @@ import (
 )
 
 type Output struct {
-	JSON  bool
-	Quiet bool
+	JSON         bool
+	ProgressJSON bool
+	Quiet        bool
 }
 
 const extension = ".%(ext)s"
@@ -34,7 +35,7 @@ func (o Options) outputTemplate() string {
 	return name
 }
 
-func (p PlaylistOptions) args() []string {
+func (p PlaylistOptions) Args() []string {
 	if !p.Enabled {
 		return []string{"--no-playlist", "--playlist-items", "1"}
 	}
@@ -52,7 +53,7 @@ func (o Options) Args(output Output) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	args = append(args, o.Playlist.args()...)
+	args = append(args, o.Playlist.Args()...)
 	args = append(args, "--retries", strconv.Itoa(o.Retries), "-P", o.Directory, "-o", o.outputTemplate())
 	if o.Overwrite {
 		args = append(args, "--force-overwrites")
@@ -77,11 +78,16 @@ func (o Options) Args(output Output) ([]string, error) {
 	if o.Archive != "" {
 		args = append(args, "--download-archive", o.Archive)
 	}
-	if o.Mode == Video && o.Video.Quality != "best" && !output.JSON && !output.Quiet {
+	if o.Mode == Video && o.Video.Quality != "best" && !output.JSON && !output.ProgressJSON && !output.Quiet {
 		args = append(args, "--no-simulate", "--no-quiet", "--print", "before_dl:Selected %(resolution)s (%(format_id)s)")
 	}
-	if output.JSON {
+	if output.JSON || output.ProgressJSON {
 		args = append(args, "--no-simulate", "--print", "after_move:%(.{id,title,filepath,extractor})j")
+	}
+	if output.ProgressJSON {
+		args = append(args, "--progress", "--newline", "--no-colors",
+			"--print", "before_dl:%(.{title,playlist_index,playlist_count})j",
+			"--progress-template", "download:%(progress.{_percent_str,_speed_str,_eta_str})j")
 	}
 	return args, nil
 }

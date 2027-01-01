@@ -83,12 +83,9 @@ func newInspectCommand(c *ytdlp.Client, name string) *cobra.Command {
 	var playlist bool
 	cmd.Flags().BoolVarP(&playlist, "playlist", "p", false, "list playlist entries")
 	cmd.RunE = func(cmd *cobra.Command, a []string) error {
-		args := []string{"--no-playlist", "--playlist-items", "1"}
-		if playlist {
-			args = []string{"--yes-playlist"}
-			if name == "info" {
-				args = append(args, "--flat-playlist")
-			}
+		args := ytdlp.PlaylistOptions{Enabled: playlist}.Args()
+		if playlist && name == "info" {
+			args = append(args, "--flat-playlist")
 		}
 		switch {
 		case c.JSON:
