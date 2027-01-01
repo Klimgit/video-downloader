@@ -15,3 +15,6 @@ desktop:
 
 dev:
 	go run github.com/wailsapp/wails/v2/cmd/wails@v2.11.0 dev
+
+android:
+    cd mobile && ./gradlew testDebugUnitTest assembleDebug

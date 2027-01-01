@@ -1,6 +1,6 @@
 # vdl
 
-Загрузчик видео и аудио на Go с графическим интерфейсом на Wails, React и TypeScript и отдельной CLI. Использует установленные в системе yt-dlp и FFmpeg. Работает со ссылками YouTube, VK Видео, Instagram и TikTok, которые умеет обрабатывать ваша версия yt-dlp.
+Загрузчик видео и аудио на Go с графическим интерфейсом на Wails, React и TypeScript и отдельной CLI для ПК и приложением на Kotlin-multiplatform для Android/IOS. Использует установленные в системе yt-dlp и FFmpeg. Работает со ссылками YouTube, VK Видео, Instagram и TikTok, которые умеет обрабатывать ваша версия yt-dlp.
 
 ## Скачать
 
